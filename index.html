@@ -104,7 +104,7 @@ footer:not(:has(button:not([hidden]))){border:0;padding:0;margin:0;min-height:40
 <p class="hint" id="hint" aria-live="polite"></p>
 <form id="form" novalidate>
 <label><span data-t="name"></span><input id="gname" name="name" aria-required="true" aria-describedby="err" autocomplete="name" maxlength="80"></label>
-<label><span data-t="guests"></span><select id="guests" name="guests"></select></label>
+<label><span data-t="guests"></span><input id="guests" name="guests" inputmode="numeric" autocomplete="off" maxlength="2" aria-required="true" aria-describedby="err"></label>
 <label><span data-t="note"></span><textarea id="note" name="note" aria-required="true" aria-describedby="err" maxlength="400" rows="2"></textarea></label>
 <p class="err" id="err" role="alert" hidden></p>
 <button class="btn" data-t="make"></button>
@@ -139,7 +139,7 @@ en:{skip:"Skip to the calendar",place:"Discovery Bay",other:"中文",h1:"Stay at
 cal:"Choose your dates",free:"Free",taken:"Unavailable",yours:"Your stay",stay:"Your stay",arrive:"Arrive",leave:"Leave",none:"Pick a day",
 pickA:"Tap the day you arrive.",pickB:"Now tap the day you leave.",clash:"Some of those nights are taken. Please pick an earlier leaving day, or start again.",
 name:"Your name",guests:"Guests",note:"Purpose/Note",make:"Send on WhatsApp",wa:"Open WhatsApp again",back:"Change my request",copy:"Copy request",copied:"Copied. Now paste it to us",nocopy:"Press and hold the text to copy it",
-needDates:"Choose your arrival and leaving days on the calendar.",needName:"Write your name so we know who is asking.",needNote:"Write the purpose of your stay, such as a family visit.",
+needDates:"Choose your arrival and leaving days on the calendar.",needName:"Write your name so we know who is asking.",needGuests:"Enter how many people are staying, such as 3.",needNote:"Write the purpose of your stay, such as a family visit.",
 sendHint:"Last step: press send in WhatsApp. Your stay isn’t booked until we reply.",
 edit:"Host: update dates",host:"Unavailable nights",mark:"Mark as unavailable",remove:"Remove",cancel:"Cancel",save:"Save dates",saving:"Saving…",
 hostHint:"Tap the arrival day and the leaving day on the calendar, then mark them. Guests see only that the nights are unavailable.",empty:"No nights marked.",
@@ -151,7 +151,7 @@ zh:{skip:"跳至日曆",place:"愉景灣",other:"English",h1:"來愉景灣我們
 cal:"選擇日期",free:"可預約",taken:"不可預約",yours:"你的日期",stay:"你的住宿",arrive:"入住",leave:"退房",none:"請選日期",
 pickA:"請點選入住日期。",pickB:"請點選退房日期。",clash:"當中有些晚上不可預約。請選較早的退房日期，或重新選擇。",
 name:"你的名字",guests:"人數",note:"入住目的／備註",make:"用 WhatsApp 傳送",wa:"再次開啟 WhatsApp",back:"修改",copy:"複製訊息",copied:"已複製，請貼上傳給我們",nocopy:"請長按文字複製",
-needDates:"請在日曆上選擇入住和退房日期。",needName:"請填寫你的名字。",needNote:"請填寫入住目的，例如家庭聚會。",
+needDates:"請在日曆上選擇入住和退房日期。",needName:"請填寫你的名字。",needGuests:"請輸入入住人數，例如 3。",needNote:"請填寫入住目的，例如家庭聚會。",
 sendHint:"最後一步：請在 WhatsApp 按傳送。收到我們回覆後，預約才算成功。",
 edit:"屋主：更新日期",host:"不可預約的晚上",mark:"標記為不可預約",remove:"移除",cancel:"取消",save:"儲存日期",saving:"儲存中…",
 hostHint:"在日曆上點選入住和退房日期，再標記。客人只會看到該晚不可預約。",empty:"未有標記日期。",
@@ -229,7 +229,9 @@ function render(){
     if(!draft.blocks.length)L.append(el("li","",t.empty));
   }
 }
-function text(){return T[lang].msg({a:full(a),b:full(b),n:T[lang].nights(count(a,b)),g:$("guests").value,name:$("gname").value.trim(),note:$("note").value.trim()})}
+// whole number from 1 to 99, or 0 if it is not one; also reads full-width digits
+function people(){var v=$("guests").value.normalize("NFKC").trim();return /^\d{1,2}$/.test(v)?+v:0}
+function text(){return T[lang].msg({a:full(a),b:full(b),n:T[lang].nights(count(a,b)),g:people(),name:$("gname").value.trim(),note:$("note").value.trim()})}
 function merge(l){
   l=l.slice().sort(function(x,y){return x.from<y.from?-1:1});var o=[];
   l.forEach(function(x){var p=o[o.length-1];if(p&&x.from<p.to){if(x.to>p.to)p.to=x.to}else o.push({from:x.from,to:x.to})});return o}
@@ -237,19 +239,17 @@ function doc(s){
   return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n"+HEAD+"\n<style id=\"app-css\">"+$("app-css").textContent+"<\/style>\n</head>\n<body>\n<div id=\"app\">"+SHELL+
   "</div>\n<script type=\"application/json\" id=\"state\">"+JSON.stringify(s).replace(/</g,"\\u003c")+"<\/script>\n<script id=\"app-js\">"+$("app-js").textContent+"<\/script>\n</body>\n</html>\n"}
 
-for(var i=1;i<=5;i++)$("guests").append(new Option(i,i));
-$("guests").value="2";
 $("lang").onclick=function(){lang=lang==="en"?"zh":"en";$("err").hidden=true;render();keep()};
 $("prev").onclick=function(){shift--;render()};
 $("next").onclick=function(){shift++;render()};
 $("form").onsubmit=function(e){
-  e.preventDefault();var t=T[lang],m=!(a&&b)?t.needDates:!$("gname").value.trim()?t.needName:!$("note").value.trim()?t.needNote:"";
-  $("gname").setAttribute("aria-invalid",m===t.needName);$("note").setAttribute("aria-invalid",m===t.needNote);$("err").textContent=m;$("err").hidden=!m;
-  if(m){if(a&&b)$(m===t.needNote?"note":"gname").focus();return}
+  e.preventDefault();var t=T[lang],m=!(a&&b)?t.needDates:!$("gname").value.trim()?t.needName:!people()?t.needGuests:!$("note").value.trim()?t.needNote:"";
+  $("gname").setAttribute("aria-invalid",m===t.needName);$("guests").setAttribute("aria-invalid",m===t.needGuests);$("note").setAttribute("aria-invalid",m===t.needNote);$("err").textContent=m;$("err").hidden=!m;
+  if(m){if(a&&b)$(m===t.needNote?"note":m===t.needGuests?"guests":"gname").focus();return}
   ready=true;render();keep();$("wa").focus({preventScroll:true});
   // opened from the guest's own tap, so browsers allow it; if a new tab is blocked, use this one
   var w=window.open($("wa").href,"_blank");if(w)w.opener=null;else location.href=$("wa").href};
-$("gname").oninput=$("note").oninput=function(){$("err").hidden=true};
+$("gname").oninput=$("guests").oninput=$("note").oninput=function(){$("err").hidden=true};
 $("back").onclick=function(){ready=false;render()};
 $("copy").onclick=function(){
   var done=function(k){$("copy").textContent=T[lang][k]};
@@ -269,7 +269,7 @@ var hot=window.claude&&window.claude.hot;
 function snap(){return{a:a,b:b,lang:lang,shift:shift,ready:ready,name:$("gname").value,guests:$("guests").value,note:$("note").value,draft:draft}}
 function keep(){if(hot&&hot.snapshot)hot.snapshot(snap)}
 function start(d){
-  if(d&&d.lang){lang=d.lang;shift=d.shift||0;$("gname").value=d.name||"";$("guests").value=d.guests||"2";$("note").value=d.note||"";
+  if(d&&d.lang){lang=d.lang;shift=d.shift||0;$("gname").value=d.name||"";$("guests").value=d.guests||"";$("note").value=d.note||"";
     if(d.a&&d.a>=today&&(!d.b||spanFree(d.a,d.b))){a=d.a;b=d.b;ready=!!(d.ready&&b)}}
   render();keep()}
 if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
